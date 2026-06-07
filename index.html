@@ -1,0 +1,1458 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>뽀모도로 타이머</title>
+<style>
+@font-face {
+  font-family: 'DungGeunMo';
+  src: url('./fonts/DungGeunMo.ttf') format('truetype');
+  font-weight: normal;
+  font-style: normal;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* ══════════════════════════════════════
+   PAGE — transparent for Electron
+══════════════════════════════════════ */
+html, body {
+  width: 100%; height: 100%;
+  background: transparent;
+  font-family: 'DungGeunMo', 'Segoe UI', system-ui, sans-serif;
+  overflow: hidden;
+}
+
+
+/* ══════════════════════════════════════
+   WIDGET — frosted chrome silver glass
+══════════════════════════════════════ */
+.widget {
+  position: fixed;
+  bottom: 28px; right: 28px;
+  width: 228px;
+  border-radius: 22px;
+  overflow: hidden;
+  cursor: default;
+
+  /* Pure silver frosted glass */
+  background:
+    linear-gradient(160deg,
+      rgba(255,255,255,0.92) 0%,
+      rgba(242,242,246,0.86) 30%,
+      rgba(235,235,242,0.84) 60%,
+      rgba(240,240,248,0.88) 100%
+    );
+  border: 1.5px solid rgba(255,255,255,0.80);
+
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,0.95),
+    inset 0 -1px 0 rgba(180,180,200,0.15),
+    inset 1px 0 0 rgba(255,255,255,0.55),
+    inset -1px 0 0 rgba(180,180,200,0.08);
+
+  backdrop-filter: blur(28px) saturate(1.2);
+  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+
+  animation: chromeBreath 6s ease-in-out infinite;
+}
+
+@keyframes chromeBreath {
+  0%,100% { opacity: 1; }
+  50%     { opacity: 0.97; }
+}
+
+/* Top gloss band */
+.widget::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 44%;
+  background: linear-gradient(to bottom,
+    rgba(255,255,255,0.45) 0%,
+    rgba(255,255,255,0.08) 60%,
+    transparent 100%);
+  border-radius: 22px 22px 0 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Side edge gloss */
+.widget::after {
+  content: '';
+  position: absolute;
+  top: 8px; left: 6px; bottom: 8px;
+  width: 3px;
+  background: linear-gradient(to bottom,
+    rgba(255,255,255,0.7) 0%,
+    rgba(255,255,255,0.2) 40%,
+    transparent 70%);
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* ── Header ── */
+.wg-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px 8px;
+  position: relative; z-index: 6;
+  /* Electron 네이티브 드래그 */
+  -webkit-app-region: drag;
+  cursor: move;
+}
+/* 드래그 영역 안의 버튼은 클릭 가능하게 */
+.wg-header button,
+.wg-header .wg-dots,
+.wg-quit {
+  -webkit-app-region: no-drag;
+}
+
+.wg-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.45em;
+  text-transform: uppercase;
+  background: linear-gradient(90deg, #888898, #c8c8d4, #a0a0b0, #e0e0e8, #a0a0b0);
+  background-size: 300%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: textShimmer 5s linear infinite;
+}
+@keyframes textShimmer {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 300% 50%; }
+}
+
+.wg-dots { display: flex; gap: 4px; cursor: default; }
+
+.wg-quit {
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(135deg,#ff9090,#ffb0b0);
+  color: rgba(120,40,40,0.8);
+  font-size: 0.65rem;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.5);
+  transition: all 0.15s;
+  opacity: 0;
+  pointer-events: none;
+}
+.wg-header:hover .wg-quit {
+  opacity: 1;
+  pointer-events: auto;
+}
+.wg-quit:hover { background: linear-gradient(135deg,#ff6060,#ff9090); transform: scale(1.1); }
+.wg-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.6);
+}
+.wg-dot:nth-child(1) { background: linear-gradient(135deg,#ff9090,#ffb0b0); }
+.wg-dot:nth-child(2) { background: linear-gradient(135deg,#ffe090,#ffd070); }
+.wg-dot:nth-child(3) { background: linear-gradient(135deg,#90d890,#70c870); }
+
+/* ── Time selector ── */
+.wg-times {
+  display: flex; gap: 4px; flex-wrap: wrap;
+  padding: 0 10px 8px;
+  justify-content: center;
+  position: relative; z-index: 6;
+}
+.t-btn {
+  background: linear-gradient(to bottom,
+    rgba(255,255,255,0.80) 0%,
+    rgba(218,218,225,0.55) 100%);
+  border: 1px solid rgba(200,200,212,0.70);
+  color: #3a3a48;
+  padding: 3px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  font-family: 'DungGeunMo', sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  transition: all 0.18s;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,0.9);
+}
+.t-btn:hover {
+  background: linear-gradient(to bottom,
+    rgba(255,255,255,0.95) 0%,
+    rgba(228,228,235,0.70) 100%);
+  transform: translateY(-1px);
+}
+.t-btn.active {
+  background: linear-gradient(160deg,
+    rgba(210,210,220,0.90) 0%,
+    rgba(185,185,200,0.80) 50%,
+    rgba(200,200,215,0.85) 100%);
+  border-color: rgba(255,255,255,0.90);
+  color: #1a1a26;
+  text-shadow: 0 1px 0 rgba(255,255,255,0.8);
+  box-shadow: 0 2px 8px rgba(120,120,150,0.25), inset 0 1px 0 rgba(255,255,255,0.9);
+}
+
+/* ── Hourglass ── */
+.wg-hg {
+  display: flex;
+  justify-content: center;
+  padding: 0;
+  position: relative; z-index: 6;
+}
+
+/* ── Time display ── */
+.wg-time {
+  text-align: center;
+  padding: 4px 0 2px;
+  position: relative; z-index: 6;
+}
+.wg-digits {
+  font-size: 2.1rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  font-family: 'DungGeunMo', sans-serif;
+  background: linear-gradient(160deg, #282832 0%, #505060 40%, #303040 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  filter: drop-shadow(0 1px 0 rgba(255,255,255,0.7));
+  line-height: 1;
+}
+.wg-status {
+  font-size: 13px;
+  font-family: 'DungGeunMo', sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #888898;
+  margin-top: 3px;
+  min-height: 1em;
+  transition: color 0.3s, text-shadow 0.3s;
+}
+.wg-status.running {
+  color: #505060;
+  text-shadow: 0 0 8px rgba(180,180,200,0.5);
+}
+.wg-status.paused {
+  color: #707080;
+  text-shadow: 0 0 8px rgba(160,160,185,0.4);
+}
+.wg-status.complete {
+  color: #555565;
+  text-shadow: 0 0 8px rgba(140,140,170,0.5);
+}
+
+/* ── 모래시계 애니메이션 ── */
+#hgCanvas {
+  transform-origin: center center;
+  transition: none;
+}
+/* 시작: 360° 플립 (실제 모래시계 뒤집기) */
+#hgCanvas.flip {
+  animation: hgFlip 0.95s cubic-bezier(0.36,0.07,0.19,0.97) forwards;
+}
+@keyframes hgFlip {
+  0%   { transform: rotate(0deg)   scale(1.00); }
+  12%  { transform: rotate(25deg)  scale(1.03); }
+  45%  { transform: rotate(172deg) scale(0.88); }
+  50%  { transform: rotate(180deg) scale(0.85); }
+  55%  { transform: rotate(188deg) scale(0.88); }
+  88%  { transform: rotate(335deg) scale(1.03); }
+  94%  { transform: rotate(363deg) scale(0.98); }
+  100% { transform: rotate(360deg) scale(1.00); }
+}
+/* 리셋: 흔들기 */
+#hgCanvas.shake {
+  animation: hgShake 0.55s ease-in-out;
+}
+@keyframes hgShake {
+  0%,100% { transform: rotate(0deg) scale(1); }
+  15%  { transform: rotate(-10deg) scale(1.02); }
+  35%  { transform: rotate(10deg)  scale(1.02); }
+  55%  { transform: rotate(-6deg)  scale(1.01); }
+  75%  { transform: rotate(6deg)   scale(1.01); }
+  90%  { transform: rotate(-2deg); }
+}
+
+/* ── Controls ── */
+.wg-controls {
+  display: flex; gap: 7px;
+  padding: 8px 12px 10px;
+  justify-content: center;
+  position: relative; z-index: 6;
+}
+
+/* Chrome metallic button */
+.c-btn {
+  flex: 1;
+  background: linear-gradient(to bottom,
+    rgba(255,255,255,0.92) 0%,
+    rgba(225,225,232,0.75) 35%,
+    rgba(205,205,215,0.68) 65%,
+    rgba(218,218,228,0.78) 100%);
+  border: 1px solid rgba(210,210,222,0.80);
+  color: #282838;
+  padding: 7px 0;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 13px;
+  font-family: 'DungGeunMo', sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  transition: all 0.18s;
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    0 3px 8px rgba(0,0,0,0.12),
+    inset 0 1px 0 rgba(255,255,255,0.95),
+    inset 0 -1px 0 rgba(160,160,180,0.25);
+}
+.c-btn::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 50%;
+  background: linear-gradient(to bottom, rgba(255,255,255,0.55), transparent);
+  pointer-events: none;
+}
+.c-btn:hover {
+  background: linear-gradient(to bottom,
+    rgba(255,255,255,0.98) 0%,
+    rgba(235,235,242,0.88) 35%,
+    rgba(215,215,225,0.82) 65%,
+    rgba(228,228,238,0.90) 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(0,0,0,0.14), inset 0 1px 0 rgba(255,255,255,1);
+}
+.c-btn:active { transform: translateY(0); }
+.c-btn.primary {
+  background: linear-gradient(160deg,
+    rgba(210,210,222,0.92) 0%,
+    rgba(190,190,205,0.82) 45%,
+    rgba(205,205,218,0.88) 100%);
+  color: #1a1a28;
+  text-shadow: 0 1px 0 rgba(255,255,255,0.7);
+  box-shadow:
+    0 3px 12px rgba(100,100,130,0.20),
+    inset 0 1px 0 rgba(255,255,255,0.95),
+    inset 0 -1px 0 rgba(150,150,175,0.20);
+}
+
+/* ── Divider ── */
+.wg-divider {
+  height: 1px;
+  margin: 0 12px;
+  background: linear-gradient(90deg,
+    transparent,
+    rgba(180,180,200,0.5) 30%,
+    rgba(200,200,215,0.4) 70%,
+    transparent);
+  position: relative; z-index: 6;
+}
+
+/* ── Gesture section ── */
+.wg-gesture {
+  padding: 8px 12px 12px;
+  position: relative; z-index: 6;
+}
+.g-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0;
+}
+.g-label {
+  font-size: 13px;
+  font-family: 'DungGeunMo', sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #707080;
+}
+.g-cam-pill {
+  font-size: 13px;
+  font-family: 'DungGeunMo', sans-serif;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(200,200,215,0.75);
+  color: #303040;
+  background: linear-gradient(to bottom,
+    rgba(255,255,255,0.88) 0%,
+    rgba(220,220,230,0.62) 100%);
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,0.95);
+  transition: all 0.18s;
+}
+.g-cam-pill:hover { transform: translateY(-1px); }
+.g-cam-pill.on {
+  background: linear-gradient(160deg,
+    rgba(200,200,215,0.95),
+    rgba(185,185,200,0.88),
+    rgba(200,200,218,0.92));
+  color: #1a1a28;
+  text-shadow: 0 1px 0 rgba(255,255,255,0.6);
+  border-color: rgba(255,255,255,0.90);
+}
+
+.g-body { display: none; margin-top: 8px; }
+.g-body.open { display: block; }
+
+.cam-wrap {
+  width: 100%; height: 70px;
+  border-radius: 10px; overflow: hidden;
+  background: rgba(30,25,55,0.5);
+  border: 1px solid rgba(255,255,255,0.3);
+  position: relative;
+  margin-bottom: 7px;
+  box-shadow: inset 0 2px 8px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.2);
+}
+#camVideo {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover; transform: scaleX(-1); display: none;
+}
+#lmCanvas {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  transform: scaleX(-1); pointer-events: none;
+}
+.cam-ph {
+  width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  color: rgba(120,120,140,0.7);
+  font-size: 13px;
+  font-family: 'DungGeunMo', sans-serif;
+  font-weight: 600; letter-spacing: 0.08em;
+}
+
+.g-list { display: flex; flex-direction: column; gap: 3px; }
+.g-item {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 13px;
+  font-family: 'DungGeunMo', sans-serif;
+  font-weight: 600;
+  color: #606070;
+  padding: 4px 7px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  transition: all 0.2s;
+}
+.g-item .icon { font-size: 14px; line-height: 1; }
+.g-item.active {
+  background: linear-gradient(135deg,
+    rgba(215,215,225,0.70),
+    rgba(200,200,215,0.55),
+    rgba(210,210,225,0.65));
+  border-color: rgba(255,255,255,0.85);
+  color: #1a1a28;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.85);
+}
+.g-detected {
+  font-size: 13px;
+  font-family: 'DungGeunMo', sans-serif;
+  font-weight: 700;
+  color: #707080;
+  margin-top: 6px;
+  min-height: 1em;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+/* ── 제스처 홀드 진행 바 ── */
+.g-hold-wrap {
+  margin-top: 6px;
+  height: 4px;
+  background: rgba(180,180,200,0.20);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.g-hold-bar {
+  height: 100%;
+  width: 0%;
+  border-radius: 4px;
+  background: linear-gradient(90deg,
+    rgba(160,160,185,0.6),
+    rgba(200,200,220,0.9));
+  transition: width 0.05s linear, background 0.2s;
+}
+.g-hold-bar.ready {
+  background: linear-gradient(90deg,
+    rgba(120,120,150,0.8),
+    rgba(80,80,110,0.95));
+}
+
+/* ── 인식 지연 슬라이더 ── */
+.g-delay-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  padding: 0 2px;
+}
+.g-delay-label {
+  font-size: 13px;
+  font-family: 'DungGeunMo', sans-serif;
+  color: #808090;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.g-delay-slider {
+  flex: 1;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  border-radius: 3px;
+  background: rgba(160,160,185,0.35);
+  outline: none;
+  cursor: pointer;
+}
+.g-delay-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px; height: 13px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #d8d8e4, #b0b0c0);
+  border: 1.5px solid rgba(255,255,255,0.85);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.18);
+  cursor: pointer;
+}
+.g-delay-val {
+  font-size: 13px;
+  font-family: 'DungGeunMo', sans-serif;
+  color: #606070;
+  white-space: nowrap;
+  min-width: 26px;
+  text-align: right;
+}
+
+/* ── Complete overlay ── */
+.wg-complete {
+  display: none;
+  position: absolute; inset: 0;
+  background: linear-gradient(160deg,
+    rgba(248,248,252,0.94) 0%,
+    rgba(235,235,242,0.92) 50%,
+    rgba(242,242,248,0.94) 100%);
+  align-items: center; justify-content: center;
+  flex-direction: column; gap: 6px; z-index: 20;
+  border-radius: 22px;
+  backdrop-filter: blur(12px);
+}
+.wg-complete.show { display: flex; }
+.co-emoji { font-size: 2rem; animation: pulse 1.5s infinite; }
+@keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.12)} }
+.co-title {
+  font-size: 15px;
+  font-family: 'DungGeunMo', sans-serif;
+  font-weight: 800; letter-spacing: 0.15em;
+  background: linear-gradient(90deg, #505060, #909098, #606070);
+  background-size: 200%;
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: textShimmer 4s linear infinite;
+}
+.co-btn {
+  margin-top: 8px;
+  background: linear-gradient(160deg,
+    rgba(218,218,228,0.95),
+    rgba(200,200,215,0.88),
+    rgba(212,212,225,0.92));
+  border: 1px solid rgba(255,255,255,0.90);
+  color: #1a1a28;
+  font-family: 'DungGeunMo', sans-serif;
+  font-weight: 700; font-size: 13px; letter-spacing: 0.06em;
+  padding: 7px 22px; border-radius: 10px; cursor: pointer;
+  box-shadow: 0 3px 12px rgba(100,100,130,0.18), inset 0 1px 0 rgba(255,255,255,0.95);
+  text-shadow: 0 1px 0 rgba(255,255,255,0.7);
+  transition: all 0.18s;
+}
+.co-btn:hover { transform: translateY(-1px); box-shadow: 0 5px 16px rgba(100,100,130,0.24); }
+
+/* ── 설정 토글 버튼 ── */
+.settings-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 9px 0 8px;
+  border: none;
+  border-top: 1px solid rgba(170,170,190,0.22);
+  background: transparent;
+  color: #909098;
+  font-size: 13px;
+  font-family: 'DungGeunMo', sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: color 0.18s;
+  -webkit-app-region: no-drag;
+  position: relative; z-index: 6;
+}
+.settings-btn:hover { color: #404050; }
+.settings-btn .chev {
+  font-size: 9px;
+  transition: transform 0.35s cubic-bezier(0.4,0,0.2,1);
+  display: inline-block;
+}
+.settings-btn.open .chev { transform: rotate(180deg); }
+
+/* ── 설정 패널 — 위젯 아래 별도 카드 ── */
+.settings-panel {
+  position: fixed;
+  bottom: 28px;
+  width: 228px;
+  border-radius: 18px;
+  overflow: hidden;
+
+  background: linear-gradient(160deg,
+    rgba(250,250,254,0.96) 0%,
+    rgba(240,240,246,0.92) 50%,
+    rgba(244,244,250,0.95) 100%);
+  border: 1.5px solid rgba(255,255,255,0.85);
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,0.95),
+    inset 0 -1px 0 rgba(180,180,200,0.12);
+  /* 처음엔 숨김 */
+  display: none;
+  pointer-events: none;
+  z-index: 10;
+}
+.settings-panel.open {
+  display: block;
+  pointer-events: auto;
+}
+.settings-inner {
+  padding: 10px 0 6px;
+}
+</style>
+</head>
+<body>
+
+<!-- ══ WIDGET ══ -->
+<div class="widget" id="widget">
+
+  <div class="wg-header" id="dragHandle">
+    <span class="wg-title">Pomodoro</span>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <div class="wg-dots">
+        <div class="wg-dot"></div>
+        <div class="wg-dot"></div>
+        <div class="wg-dot"></div>
+      </div>
+      <button class="wg-quit" onclick="quitApp()" title="종료">✕</button>
+    </div>
+  </div>
+
+  <!-- ── 항상 보이는 메인 뷰 ── -->
+  <div class="wg-hg">
+    <canvas id="hgCanvas" width="160" height="195"></canvas>
+  </div>
+
+  <div class="wg-time">
+    <div class="wg-digits" id="timeText">25:00</div>
+    <div class="wg-status" id="statusText">대기중</div>
+  </div>
+
+  <!-- ── 설정 토글 ── -->
+  <button class="settings-btn" id="settingsBtn" onclick="toggleSettings()">
+    설정 <span class="chev">▾</span>
+  </button>
+
+  <!-- Complete overlay -->
+  <div class="wg-complete" id="overlay">
+    <div class="co-emoji">⏰</div>
+    <div class="co-title">세션 완료!</div>
+    <button class="co-btn" onclick="handleReset()">다시 시작</button>
+  </div>
+
+</div><!-- /widget -->
+
+<!-- ── 설정 패널 — 위젯 밖에 독립적으로 위치 ── -->
+<div class="settings-panel" id="settingsPanel">
+  <div class="settings-inner">
+
+    <div class="wg-times" id="timeSelector"></div>
+
+    <div class="wg-controls">
+      <button class="c-btn primary" id="startBtn" onclick="handleStart()">▶ 시작</button>
+      <button class="c-btn" id="pauseBtn" onclick="handlePause()" style="display:none">⏸ 정지</button>
+      <button class="c-btn" onclick="handleReset()">초기화</button>
+    </div>
+
+    <div class="wg-divider"></div>
+
+    <div class="wg-gesture">
+      <div class="g-toggle-row">
+        <span class="g-label">손 제스처</span>
+        <button class="g-cam-pill" id="camPill" onclick="toggleCam()">웹캠 켜기</button>
+      </div>
+      <div class="g-body" id="gBody">
+        <div class="cam-wrap">
+          <video id="camVideo" playsinline muted></video>
+          <canvas id="lmCanvas" width="204" height="70"></canvas>
+          <div class="cam-ph" id="camPh">카메라 꺼짐</div>
+        </div>
+        <div class="g-list">
+          <div class="g-item" id="g-right"><span class="icon">🤚</span><span>손바닥 오른쪽 기울기 → 시작</span></div>
+          <div class="g-item" id="g-open"><span class="icon">✋</span><span>손바닥 정면 → 정지</span></div>
+          <div class="g-item" id="g-left"><span class="icon">🤌</span><span>엄지+검지 핀치 → 리셋</span></div>
+        </div>
+        <div class="g-detected" id="gDetected"></div>
+        <div class="g-hold-wrap">
+          <div class="g-hold-bar" id="holdBar"></div>
+        </div>
+        <div class="g-delay-row">
+          <span class="g-delay-label">지연</span>
+          <input class="g-delay-slider" id="holdSlider"
+            type="range" min="400" max="3000" step="200" value="1200"
+            oninput="updateHoldDuration(this.value)">
+          <span class="g-delay-val" id="holdVal">1.2s</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="./node_modules/@mediapipe/hands/hands.js"></script>
+<script src="./node_modules/@mediapipe/camera_utils/camera_utils.js"></script>
+<script>
+// ── Drag (브라우저 fallback용 — Electron은 -webkit-app-region으로 처리) ──
+const isElectron = typeof window.electronAPI !== 'undefined';
+if (!isElectron) {
+  const wg = document.getElementById('widget');
+  const h  = document.getElementById('dragHandle');
+  let drag=false, ox=0, oy=0;
+  h.style.cursor = 'grab';
+  h.addEventListener('mousedown', e=>{
+    drag=true;
+    const r=wg.getBoundingClientRect();
+    ox=e.clientX-r.left; oy=e.clientY-r.top;
+    wg.style.right='auto'; wg.style.bottom='auto';
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove',e=>{ if(!drag)return; wg.style.left=(e.clientX-ox)+'px'; wg.style.top=(e.clientY-oy)+'px'; });
+  document.addEventListener('mouseup',()=>{ drag=false; });
+}
+
+// ── Quit ──
+function quitApp() {
+  if (isElectron) window.electronAPI.quit();
+  else window.close();
+}
+
+// ── Settings panel toggle ──
+function toggleSettings() {
+  const panel = document.getElementById('settingsPanel');
+  const btn   = document.getElementById('settingsBtn');
+  const open  = panel.classList.toggle('open');
+  btn.classList.toggle('open', open);
+
+  const widget = document.querySelector('.widget');
+  const isRight = window.screenX + window.innerWidth / 2 > window.screen.width / 2;
+  const W = window.innerWidth; // 498
+  const panelW = 228;
+  const widgetW = 228;
+  const margin = 28;
+  const gap = W - panelW - widgetW - margin; // 14px
+
+  if (open) {
+    if (isRight) {
+      // 오른쪽 → 패널 왼쪽, 위젯 오른쪽
+      panel.style.left  = margin + 'px';
+      panel.style.right = 'auto';
+      widget.style.left = (margin + panelW + gap) + 'px';
+      widget.style.right = 'auto';
+    } else {
+      // 왼쪽 → 위젯 왼쪽, 패널 오른쪽
+      widget.style.left  = margin + 'px';
+      widget.style.right = 'auto';
+      panel.style.left   = (margin + widgetW + gap) + 'px';
+      panel.style.right  = 'auto';
+    }
+  } else {
+    widget.style.left  = 'auto';
+    widget.style.right = '28px';
+  }
+}
+
+// 패널 바깥 클릭 시 닫기
+document.addEventListener('click', (e) => {
+  const panel = document.getElementById('settingsPanel');
+  const btn   = document.getElementById('settingsBtn');
+  if (panel.classList.contains('open') &&
+      !panel.contains(e.target) &&
+      !btn.contains(e.target)) {
+    panel.classList.remove('open');
+    btn.classList.remove('open');
+    document.querySelector('.widget').style.right = '28px';
+    document.querySelector('.widget').style.left  = 'auto';
+  }
+});
+
+// ── State ──
+const S={IDLE:0,RUNNING:1,PAUSED:2,COMPLETE:3};
+let state=S.IDLE, totalSec=25*60, remainSec=totalSec, ticker=null;
+let camActive=false, lastGestTs=0;
+const GEST_CD=2200;
+
+// ── Selector ──
+[5,10,15,20,25,30,45,60].forEach(m=>{
+  const b=document.createElement('button');
+  b.className='t-btn'+(m===25?' active':'');
+  b.textContent=m+'분';
+  b.onclick=()=>{
+    if(state!==S.IDLE)return;
+    document.querySelectorAll('.t-btn').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    totalSec=m*60; remainSec=totalSec;
+    updateDisplay();
+  };
+  document.getElementById('timeSelector').appendChild(b);
+});
+
+// ── 모래시계 애니메이션 헬퍼 ──
+let isFlipping = false;
+
+function flipHourglass(onMidpoint, onDone) {
+  if (isFlipping) return;
+  isFlipping = true;
+  const cv = document.getElementById('hgCanvas');
+  cv.classList.remove('flip', 'shake');
+  void cv.offsetWidth; // reflow
+  cv.classList.add('flip');
+
+  // 180° 지점(절반)에서 모래 리셋
+  setTimeout(() => {
+    particles = [];
+    if (onMidpoint) onMidpoint();
+  }, 475);
+
+  cv.addEventListener('animationend', () => {
+    cv.classList.remove('flip');
+    isFlipping = false;
+    if (onDone) onDone();
+  }, { once: true });
+}
+
+function shakeHourglass(onDone) {
+  if (isFlipping) return;
+  isFlipping = true;
+  const cv = document.getElementById('hgCanvas');
+  cv.classList.remove('flip', 'shake');
+  void cv.offsetWidth;
+  cv.classList.add('shake');
+  cv.addEventListener('animationend', () => {
+    cv.classList.remove('shake');
+    isFlipping = false;
+    if (onDone) onDone();
+  }, { once: true });
+}
+
+// ── Timer ──
+function handleStart(){
+  if(state===S.RUNNING) return;
+  if(state===S.PAUSED){
+    // 일시정지 → 재개: 플립 없이 바로
+    state=S.RUNNING; soundStart();
+    ticker=setInterval(tick,1000); renderUI();
+    return;
+  }
+  // 대기→시작: 플립 애니메이션 후 타이머 시작
+  flipHourglass(
+    null,
+    () => {
+      state=S.RUNNING; soundStart();
+      ticker=setInterval(tick,1000); renderUI();
+    }
+  );
+  renderUI();
+}
+
+function handlePause(){
+  if(state===S.RUNNING){
+    state=S.PAUSED; soundStop();
+    clearInterval(ticker); renderUI();
+  }
+}
+
+function handleReset(){
+  // 쉐이크 애니메이션 → 완료 후 리셋
+  shakeHourglass(() => {
+    state=S.IDLE; soundStop(); clearInterval(ticker);
+    remainSec=totalSec; particles=[];
+    document.getElementById('overlay').classList.remove('show');
+    updateDisplay(); renderUI();
+  });
+}
+function tick(){
+  if(remainSec<=0){
+    state=S.COMPLETE; soundStop(); clearInterval(ticker);
+    document.getElementById('overlay').classList.add('show');
+    renderUI(); return;
+  }
+  remainSec--; updateDisplay();
+}
+function updateDisplay(){
+  const m=String(Math.floor(remainSec/60)).padStart(2,'0');
+  const s=String(remainSec%60).padStart(2,'0');
+  document.getElementById('timeText').textContent=m+':'+s;
+}
+function renderUI(){
+  const el=document.getElementById('statusText');
+  el.textContent=['대기중','작동중','일시정지','완료'][state];
+  el.className='wg-status '+['','running','paused','complete'][state];
+  const sb=document.getElementById('startBtn');
+  const pb=document.getElementById('pauseBtn');
+  if(state===S.RUNNING){ sb.style.display='none'; pb.style.display=''; }
+  else{ sb.style.display=''; sb.innerHTML=state===S.PAUSED?'▶ 계속':'▶ 시작'; pb.style.display='none'; }
+}
+
+// ══════════════════════════════════════
+// BLOB CHROME HOURGLASS
+// ══════════════════════════════════════
+const hgC   = document.getElementById('hgCanvas');
+const hgCtx = hgC.getContext('2d');
+const W = 160, H = 195, CX = 80, CY = 97.5;
+
+// Blob geometry — organic rounded shapes
+const TCY = 54;   // top dome centre Y
+const BCY = 141;  // bottom dome centre Y
+const DR  = 48;   // dome radius
+const NW  = 7;    // neck half-width
+const NY  = CY;   // neck Y
+
+let particles = [];
+let holoT = 0;      // holographic shimmer timer
+let prevFrameT = performance.now();
+
+// Orbiting chrome sparkles around the hourglass
+const ORBS = [
+  { a:  15, r:98,  spd:18, sz:10, yr:.42, rot:0 },
+  { a: 135, r:85,  spd:14, sz: 6, yr:.36, rot:0 },
+  { a: 250, r:94,  spd:22, sz:12, yr:.44, rot:0 },
+  { a:  75, r:78,  spd:16, sz: 5, yr:.38, rot:0 },
+  { a: 195, r:91,  spd:26, sz: 8, yr:.40, rot:0 },
+  { a: 320, r:82,  spd:12, sz: 7, yr:.35, rot:0 },
+];
+
+// ── Blob paths ──
+function fullBlob(ctx) {
+  ctx.beginPath();
+  ctx.moveTo(CX, TCY - DR);
+  ctx.bezierCurveTo(CX+DR*1.12, TCY-DR, CX+DR*1.12, TCY+DR, CX+NW, NY);
+  ctx.bezierCurveTo(CX+DR*1.12, BCY-DR, CX+DR*1.12, BCY+DR, CX, BCY+DR);
+  ctx.bezierCurveTo(CX-DR*1.12, BCY+DR, CX-DR*1.12, BCY-DR, CX-NW, NY);
+  ctx.bezierCurveTo(CX-DR*1.12, TCY+DR, CX-DR*1.12, TCY-DR, CX, TCY-DR);
+  ctx.closePath();
+}
+function topBlob(ctx) {
+  ctx.beginPath();
+  ctx.moveTo(CX, TCY - DR);
+  ctx.bezierCurveTo(CX+DR*1.12, TCY-DR, CX+DR*1.12, TCY+DR, CX+NW, NY);
+  ctx.lineTo(CX-NW, NY);
+  ctx.bezierCurveTo(CX-DR*1.12, TCY+DR, CX-DR*1.12, TCY-DR, CX, TCY-DR);
+  ctx.closePath();
+}
+function botBlob(ctx) {
+  ctx.beginPath();
+  ctx.moveTo(CX+NW, NY);
+  ctx.bezierCurveTo(CX+DR*1.12, BCY-DR, CX+DR*1.12, BCY+DR, CX, BCY+DR);
+  ctx.bezierCurveTo(CX-DR*1.12, BCY+DR, CX-DR*1.12, BCY-DR, CX-NW, NY);
+  ctx.closePath();
+}
+
+// ── Chrome sparkle star (4-point) ──
+function sparkle(ctx, x, y, r, rot) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  const k = 0.13;
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.bezierCurveTo( r*k,-r*k,  r*k,-r*k,  r, 0);
+  ctx.bezierCurveTo( r*k, r*k,  r*k, r*k,  0, r);
+  ctx.bezierCurveTo(-r*k, r*k, -r*k, r*k, -r, 0);
+  ctx.bezierCurveTo(-r*k,-r*k, -r*k,-r*k,  0,-r);
+  ctx.closePath();
+  const g = ctx.createRadialGradient(-r*.28,-r*.28,0, 0,0,r);
+  g.addColorStop(0,   'rgba(255,255,255,0.98)');
+  g.addColorStop(0.2, 'rgba(232,226,255,0.88)');
+  g.addColorStop(0.5, 'rgba(192,186,238,0.68)');
+  g.addColorStop(0.8, 'rgba(168,162,228,0.48)');
+  g.addColorStop(1,   'rgba(140,135,215,0.25)');
+  ctx.fillStyle = g;
+  ctx.shadowColor = 'rgba(200,195,255,0.55)';
+  ctx.shadowBlur  = r * 0.9;
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.shadowBlur = 0;
+  ctx.beginPath(); ctx.arc(0,0,r*.15,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+// ── Main draw ──
+function drawFrame() {
+  const now = performance.now();
+  const dt  = Math.min(now - prevFrameT, 50);
+  prevFrameT = now;
+  holoT += dt * 0.001;
+
+  const ctx  = hgCtx;
+  const prog = totalSec > 0 ? 1 - remainSec / totalSec : 0;
+  ctx.clearRect(0, 0, W, H);
+
+  // 1. Orbiting sparkles (behind hourglass)
+  ORBS.forEach(o => {
+    o.a   += o.spd * dt * 0.001;
+    o.rot += dt * 0.0008;
+    const rad = o.a * Math.PI / 180;
+    const ox  = CX + Math.cos(rad) * o.r;
+    const oy  = CY + Math.sin(rad) * o.r * o.yr;
+    sparkle(ctx, ox, oy, o.sz, o.rot);
+  });
+
+  // 2. Glass interior — top is slightly tinted, bottom is crystal clear
+  ctx.save();
+  topBlob(ctx);
+  ctx.fillStyle = 'rgba(200,200,215,0.08)';
+  ctx.fill();
+  ctx.restore();
+  // bottom dome: pure glass (no fill — completely transparent)
+
+  // 3. Top sand — 진한 크롬 실버
+  if (prog < 1) {
+    ctx.save();
+    topBlob(ctx); ctx.clip();
+    const sY = (TCY - DR) + (NY - (TCY - DR)) * prog;
+
+    // 짙은 크롬 그라디언트 (밝기 38~52%)
+    const sg = ctx.createLinearGradient(CX - DR, sY, CX + DR, NY);
+    sg.addColorStop(0,   'hsla(215,20%,52%,1.0)');
+    sg.addColorStop(0.3, 'hsla(218,22%,44%,1.0)');
+    sg.addColorStop(0.7, 'hsla(215,18%,48%,1.0)');
+    sg.addColorStop(1,   'hsla(220,24%,38%,1.0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(CX - DR * 1.15, sY, DR * 2.3, NY - sY);
+
+    // 표면 하이라이트 — 밝은 shimmer 선
+    const sh = ctx.createLinearGradient(CX - 38, sY, CX + 38, sY);
+    sh.addColorStop(0,   'rgba(255,255,255,0)');
+    sh.addColorStop(0.5, 'rgba(255,255,255,1)');
+    sh.addColorStop(1,   'rgba(255,255,255,0)');
+    ctx.strokeStyle = sh; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(CX - 34, sY + 1); ctx.lineTo(CX + 34, sY + 1); ctx.stroke();
+    ctx.restore();
+  }
+
+  // 4. Bottom sand — 진한 크롬 실버, 없을 땐 완전 투명
+  if (prog > 0) {
+    ctx.save();
+    botBlob(ctx); ctx.clip();
+    const bY = BCY + DR - (BCY + DR - NY) * prog;
+    const mH = Math.min(14, (BCY + DR - bY) * 0.45);
+    const bg = ctx.createLinearGradient(0, bY, 0, BCY + DR);
+    bg.addColorStop(0,   'hsla(218,20%,48%,1.0)');
+    bg.addColorStop(0.4, 'hsla(215,22%,42%,1.0)');
+    bg.addColorStop(1,   'hsla(220,18%,36%,1.0)');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.moveTo(CX - DR*1.1, bY + mH);
+    ctx.quadraticCurveTo(CX, bY - mH*.6, CX + DR*1.1, bY + mH);
+    ctx.lineTo(CX+DR*1.1, BCY+DR);
+    ctx.lineTo(CX-DR*1.1, BCY+DR);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  // 5. Chrome metallic droplet particles
+  if (state === S.RUNNING && prog < 1) spawnP(prog);
+  updateP(prog);
+  particles.forEach(p => {
+    const pg = ctx.createRadialGradient(p.x-p.r*.32, p.y-p.r*.32, 0, p.x, p.y, p.r);
+    pg.addColorStop(0,   'rgba(255,255,255,1.0)');
+    pg.addColorStop(0.25,`hsla(${p.h},18%,72%,1.0)`);
+    pg.addColorStop(0.7, `hsla(${p.h},22%,50%,1.0)`);
+    pg.addColorStop(1,   `hsla(${p.h},20%,38%,0.85)`);
+    ctx.fillStyle = pg;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill();
+  });
+
+  // 6. Chrome surface wash — subtle silver sheen
+  ctx.save();
+  fullBlob(ctx); ctx.clip();
+  const hw = ctx.createLinearGradient(0, TCY-DR, 0, BCY+DR);
+  hw.addColorStop(0,   `hsla(215,10%,95%,.10)`);
+  hw.addColorStop(0.4, `hsla(218,8%,92%,.06)`);
+  hw.addColorStop(0.7, `hsla(215,10%,94%,.08)`);
+  hw.addColorStop(1,   `hsla(218,8%,90%,.07)`);
+  ctx.fillStyle = hw; ctx.fill();
+  ctx.restore();
+
+  // 7. Specular highlights — top dome (bright white blob)
+  ctx.save();
+  fullBlob(ctx); ctx.clip();
+  const sp1 = ctx.createRadialGradient(CX-DR*.38, TCY-DR*.28, 0, CX-DR*.15, TCY+DR*.08, DR*.78);
+  sp1.addColorStop(0,   'rgba(255,255,255,.72)');
+  sp1.addColorStop(0.3, 'rgba(255,255,255,.26)');
+  sp1.addColorStop(0.65,'rgba(255,255,255,.05)');
+  sp1.addColorStop(1,   'rgba(255,255,255,0)');
+  ctx.fillStyle = sp1; ctx.fill();
+  const sp2 = ctx.createRadialGradient(CX-DR*.28, BCY-DR*.15, 0, CX-DR*.08, BCY+DR*.05, DR*.52);
+  sp2.addColorStop(0,   'rgba(255,255,255,.42)');
+  sp2.addColorStop(0.5, 'rgba(255,255,255,.08)');
+  sp2.addColorStop(1,   'rgba(255,255,255,0)');
+  ctx.fillStyle = sp2; ctx.fill();
+  ctx.restore();
+
+  // 8. Chrome rim glow
+  ctx.save();
+  ctx.shadowColor = 'rgba(190,180,255,.65)';
+  ctx.shadowBlur  = 14;
+  const rim = ctx.createLinearGradient(CX-DR, 0, CX+DR, 0);
+  rim.addColorStop(0,   'rgba(165,160,218,.50)');
+  rim.addColorStop(0.2, 'rgba(255,255,255,.88)');
+  rim.addColorStop(0.5, 'rgba(222,218,250,.72)');
+  rim.addColorStop(0.8, 'rgba(255,255,255,.88)');
+  rim.addColorStop(1,   'rgba(165,160,218,.50)');
+  ctx.strokeStyle = rim; ctx.lineWidth = 2;
+  fullBlob(ctx); ctx.stroke();
+  ctx.restore();
+
+  // 9. Chrome end caps (elliptical chrome rings at top & bottom)
+  function chromeCap(y, rx) {
+    const cg = ctx.createLinearGradient(CX-rx, y, CX+rx, y);
+    cg.addColorStop(0,   'rgba(172,168,222,.58)');
+    cg.addColorStop(0.15,'rgba(255,255,255,.96)');
+    cg.addColorStop(0.5, 'rgba(228,222,252,.76)');
+    cg.addColorStop(0.85,'rgba(255,255,255,.92)');
+    cg.addColorStop(1,   'rgba(172,168,222,.58)');
+    ctx.save();
+    ctx.shadowColor='rgba(210,202,255,.65)'; ctx.shadowBlur=8;
+    ctx.fillStyle=cg;
+    ctx.beginPath(); ctx.ellipse(CX, y, rx, 5.5, 0, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  chromeCap(TCY - DR + 4,  DR * .82);
+  chromeCap(BCY + DR - 4,  DR * .82);
+
+  // Neck jewel
+  const ng = ctx.createRadialGradient(CX-2, NY-1, 0, CX, NY, NW+4);
+  ng.addColorStop(0,   'rgba(255,255,255,.90)');
+  ng.addColorStop(0.4, 'rgba(210,204,252,.65)');
+  ng.addColorStop(1,   'rgba(180,175,235,.30)');
+  ctx.fillStyle = ng;
+  ctx.beginPath(); ctx.ellipse(CX, NY, NW+3, 4, 0, 0, Math.PI*2); ctx.fill();
+
+  requestAnimationFrame(drawFrame);
+}
+
+function spawnP(prog) {
+  if (Math.random() > 0.52) return;
+  particles.push({
+    x:  CX + (Math.random()-.5) * NW * 2.2,
+    y:  NY + 2,
+    vx: (Math.random()-.5) * 1.4,
+    vy: 1.4 + Math.random() * 2.2,
+    r:  1.0 + Math.random() * 2.0,
+    h:  210 + Math.random() * 20,   // pure cool silver chrome range
+  });
+  if (particles.length > 90) particles.splice(0, particles.length - 90);
+}
+
+function updateP(prog) {
+  const floor = BCY + DR - (BCY + DR - NY) * prog - 2;
+  particles = particles.filter(p => {
+    p.vy += 0.35; p.x += p.vx; p.y += p.vy;
+    // keep inside blob bottom chamber roughly
+    if (p.y > NY) {
+      const t = Math.min((p.y - NY) / (BCY - NY), 1);
+      const maxX = NW + (DR * 1.08 - NW) * t;
+      if (Math.abs(p.x - CX) > maxX) { p.x = CX + Math.sign(p.x-CX)*maxX; p.vx *= -.4; }
+    }
+    return p.y < floor && p.y > NY;
+  });
+}
+
+// ── Audio ──
+let audioCtx=null,noiseNode=null,gainNode=null;
+function soundStart(){
+  if(!audioCtx) audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  if(noiseNode)return;
+  const sr=audioCtx.sampleRate;
+  const buf=audioCtx.createBuffer(1,sr*3,sr);
+  const d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+  noiseNode=audioCtx.createBufferSource();
+  noiseNode.buffer=buf; noiseNode.loop=true;
+  const hp=audioCtx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=1500;
+  const bp=audioCtx.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=4500; bp.Q.value=0.6;
+  gainNode=audioCtx.createGain(); gainNode.gain.value=0;
+  noiseNode.connect(hp); hp.connect(bp); bp.connect(gainNode); gainNode.connect(audioCtx.destination);
+  noiseNode.start();
+  gainNode.gain.linearRampToValueAtTime(0.1,audioCtx.currentTime+0.3);
+}
+function soundStop(){
+  if(!noiseNode)return;
+  gainNode.gain.linearRampToValueAtTime(0,audioCtx.currentTime+0.3);
+  const n=noiseNode; noiseNode=null;
+  setTimeout(()=>{ try{n.stop();}catch(e){} },400);
+}
+
+// ── Gesture ──
+let mpHands=null,mpCamera=null;
+function toggleCam(){ camActive?stopCam():startCam(); }
+function startCam(){
+  if(!window.Hands){alert('MediaPipe 로드 실패');return;}
+  const video=document.getElementById('camVideo');
+  const ph=document.getElementById('camPh');
+  const pill=document.getElementById('camPill');
+  // preload가 전달한 포트로 로컬 HTTP 서버에서 모델 로드
+  const mpPort = window.electronAPI?.mediapipePort;
+  const mediapipeBase = mpPort
+    ? `http://127.0.0.1:${mpPort}/`
+    : './node_modules/@mediapipe/hands/';
+  console.log('mediapipe base:', mediapipeBase);
+  mpHands = new Hands({ locateFile: f => mediapipeBase + f });
+  mpHands.setOptions({maxNumHands:1,modelComplexity:1,minDetectionConfidence:0.65,minTrackingConfidence:0.5});
+  mpHands.onResults(onHands);
+  mpCamera=new Camera(video,{onFrame:async()=>{await mpHands.send({image:video});},width:280,height:210});
+  mpCamera.start().then(()=>{
+    video.style.display='block'; ph.style.display='none';
+    pill.textContent='웹캠 끄기'; pill.classList.add('on');
+    document.getElementById('gBody').classList.add('open');
+    camActive=true;
+  }).catch(()=>alert('웹캠 접근 실패'));
+}
+function stopCam(){
+  if(mpCamera){mpCamera.stop();mpCamera=null;}
+  if(mpHands){mpHands.close();mpHands=null;}
+  document.getElementById('camVideo').style.display='none';
+  document.getElementById('camPh').style.display='';
+  const pill=document.getElementById('camPill');
+  pill.textContent='웹캠 켜기'; pill.classList.remove('on');
+  const lc=document.getElementById('lmCanvas');
+  lc.getContext('2d').clearRect(0,0,lc.width,lc.height);
+  clearGHi(); document.getElementById('gDetected').textContent='';
+  camActive=false;
+}
+const CONNS=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+// ══════════════════════════════════════
+// 제스처 감지 — 손 크기 정규화 버전
+// ══════════════════════════════════════
+function d2(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+
+// 손 기준 크기: 손목(0) ~ 중지MCP(9) 거리
+function handSz(lms){ return d2(lms[0], lms[9]); }
+
+// 손가락 펴짐: tip ~ MCP 거리가 손 크기 대비 충분히 큰가
+function ext(lms, tip, mcp){
+  return d2(lms[tip], lms[mcp]) > handSz(lms) * 0.55;
+}
+
+// 손가락 접힘: tip이 손바닥 중심(lms[9])에 가까운가
+function curl(lms, tip){
+  return d2(lms[tip], lms[9]) < handSz(lms) * 0.8;
+}
+
+// 전체 손 방향 각도: 손목→중지MCP 벡터 (0°=위, ±90°=옆)
+function handAngle(lms){
+  const dx = lms[9].x - lms[0].x;
+  const dy = lms[9].y - lms[0].y;
+  return Math.atan2(dx, -dy) * 180/Math.PI;
+}
+
+// ① 기울기 시작: 검지 펴짐 + 전체 손 > 35° 기울어짐 (양방향 모두)
+function isGunTilt(lms){
+  return ext(lms,8,5) && Math.abs(handAngle(lms)) > 35;
+}
+
+// ② 핀치 정지: 엄지(4)~검지(8) 거리 < 손 크기의 35%
+function isPinch(lms){
+  return d2(lms[4], lms[8]) < handSz(lms) * 0.35;
+}
+
+// ③-a 주먹: 검지·중지·약지·새끼 끝이 모두 손바닥 중심 근처
+function isFist(lms){
+  return [8,12,16,20].filter(t => curl(lms,t)).length >= 3;
+}
+
+// ③-b 열린손: 검지·중지·약지·새끼 중 3개 이상 펴짐
+function isOpenHand(lms){
+  return [[8,5],[12,9],[16,13],[20,17]].filter(([t,m])=>ext(lms,t,m)).length >= 3;
+}
+
+// ── 제스처 상태 ──
+let resetPhase   = 'idle';
+let lastFistTs   = 0;
+let holdDuration = 1200;   // ms — 슬라이더로 조절
+let curGesture   = null;   // 현재 감지 중인 제스처
+let gestHoldTs   = 0;      // 해당 제스처 시작 시각
+
+function updateHoldDuration(val) {
+  holdDuration = Number(val);
+  const s = (holdDuration / 1000).toFixed(1);
+  document.getElementById('holdVal').textContent = s + 's';
+}
+
+function onHands(results){
+  const lc   = document.getElementById('lmCanvas');
+  const lctx = lc.getContext('2d');
+  lctx.clearRect(0, 0, lc.width, lc.height);
+  clearGHi();
+  const debug = document.getElementById('gDetected');
+
+  if(!results.multiHandLandmarks?.length){
+    gestBuf = []; resetPhase = 'idle';
+    debug.textContent = '손을 카메라에 보여주세요';
+    return;
+  }
+  const lms = results.multiHandLandmarks[0];
+
+  // ── 신뢰도 필터: MediaPipe 감지 확률이 낮으면 무시 ──
+  const confidence = results.multiHandedness?.[0]?.score ?? 0;
+  if (confidence < 0.85) {
+    gestBuf = []; curGesture = null; gestHoldTs = 0;
+    debug.textContent = '손을 카메라에 보여주세요';
+    return;
+  }
+
+  // ── 손 크기 필터: 너무 작으면(얼굴·배경 오인식) 무시 ──
+  const sz = handSz(lms);
+  if (sz < 0.12) {
+    gestBuf = []; curGesture = null; gestHoldTs = 0;
+    debug.textContent = '손을 더 가까이 보여주세요';
+    return;
+  }
+
+  // ── 손바닥 방향 필터: 손등이면 무시 ──
+  // 손바닥을 보일 때 엄지(4)가 새끼MCP(17)보다 x좌표가 반대쪽에 있음
+  // 미러링된 카메라 기준: 오른손 손바닥 → 엄지가 오른쪽(x큼), 손등 → 왼쪽(x작음)
+  const handLabel = results.multiHandedness?.[0]?.label; // 'Left' or 'Right'
+  const isPalmFacing = handLabel === 'Left'
+    ? lms[4].x > lms[17].x   // 미러 기준 오른손(레이블 Left)
+    : lms[4].x < lms[17].x;  // 미러 기준 왼손(레이블 Right)
+  if (!isPalmFacing) {
+    gestBuf = []; curGesture = null; gestHoldTs = 0;
+    debug.textContent = '손바닥을 카메라에 보여주세요';
+    return;
+  }
+
+  // DevTools Console에서 실시간 값 확인
+  const _sz  = handSz(lms);
+  const _ang = Math.round(handAngle(lms));
+  const _pd  = Math.round(d2(lms[4],lms[8])/_sz*100);
+  const _ext = ext(lms,8,5);
+  const _fst = isFist(lms);
+  const _opn = isOpenHand(lms);
+  console.log(`sz:${_sz.toFixed(3)} ang:${_ang}° pinch:${_pd}% ext:${_ext} fist:${_fst} open:${_opn}`);
+
+  // 스켈레톤
+  lctx.strokeStyle='rgba(160,140,220,0.7)'; lctx.lineWidth=1;
+  CONNS.forEach(([a,b])=>{
+    lctx.beginPath();
+    lctx.moveTo(lms[a].x*lc.width,lms[a].y*lc.height);
+    lctx.lineTo(lms[b].x*lc.width,lms[b].y*lc.height);
+    lctx.stroke();
+  });
+  lms.forEach(lm=>{
+    lctx.beginPath(); lctx.arc(lm.x*lc.width,lm.y*lc.height,1.5,0,Math.PI*2);
+    lctx.fillStyle='rgba(220,210,255,0.9)'; lctx.fill();
+  });
+
+  const now      = Date.now();
+  const ang      = Math.round(handAngle(lms));
+  const openH    = isOpenHand(lms);
+  const holdBarEl = document.getElementById('holdBar');
+
+  // ── 엄격한 핀치 감지 ──
+  // 조건 1: 엄지끝(4)과 검지끝(8)이 매우 가까움 (손 크기의 20% 이하)
+  // 조건 2: 중지·약지·새끼 중 최소 2개는 접혀있어야 함 (열린 손바닥 오인식 방지)
+  const thumbIndexDist = d2(lms[4], lms[8]);
+  const otherExtended  = [[12,9],[16,13],[20,17]]
+    .filter(([t,m]) => ext(lms,t,m)).length;
+  const pinch = thumbIndexDist < handSz(lms) * 0.22 && otherExtended <= 1;
+
+  // ── 손 전체 기반 제스처 감지 ──
+  // 오른쪽 기울기 → 시작 / 정면 → 정지 / 핀치 → 리셋
+  let g = null;
+  if (pinch) {
+    g = 'pinch';  // 핀치는 기울기와 무관하게 우선 인식
+  } else if (openH) {
+    if      (ang < -32)          g = 'right';  // 오른쪽 기울기
+    else if (Math.abs(ang) < 20) g = 'front';  // 정면
+    // 20~32° 사이: 무시 (모호 구간)
+  }
+
+  // ── 시간 기반 홀드 ──
+  if (g !== null && g === curGesture) {
+    const elapsed  = now - gestHoldTs;
+    const progress = Math.min(elapsed / holdDuration, 1);
+    if (holdBarEl) {
+      holdBarEl.style.width = (progress * 100) + '%';
+      holdBarEl.classList.toggle('ready', progress >= 1);
+    }
+    if (progress >= 1 && now - lastGestTs > GEST_CD) {
+      lastGestTs = now; curGesture = null; gestHoldTs = 0;
+      if (holdBarEl) { holdBarEl.style.width = '0%'; holdBarEl.classList.remove('ready'); }
+      if (g === 'right') { document.getElementById('g-right').classList.add('active'); handleStart(); }
+      if (g === 'front') { document.getElementById('g-open').classList.add('active');  handlePause(); }
+      if (g === 'pinch') { document.getElementById('g-left').classList.add('active');  handleReset(); }
+    }
+  } else {
+    curGesture = g;
+    gestHoldTs = g ? now : 0;
+    if (holdBarEl) { holdBarEl.style.width = '0%'; holdBarEl.classList.remove('ready'); }
+  }
+
+  // 현재 감지 중 하이라이트
+  if (g === 'right') document.getElementById('g-right').classList.add('active');
+  if (g === 'front') document.getElementById('g-open').classList.add('active');
+  if (g === 'pinch') document.getElementById('g-left').classList.add('active');
+
+  // ── 디버그 ──
+  const gestLabel = { right:'오른쪽 기울기', front:'손바닥 정면', pinch:'핀치' };
+  if (g) {
+    const pct = Math.min(Math.round((now - gestHoldTs) / holdDuration * 100), 100);
+    debug.textContent = `${gestLabel[g]} ${pct}%`;
+  } else {
+    debug.textContent = openH ? `각도:${ang}°` : `손을 보여주세요`;
+  }
+}
+
+function clearGHi(){
+  ['g-right','g-open','g-left'].forEach(id=>document.getElementById(id).classList.remove('active'));
+}
+
+// Boot
+updateDisplay(); renderUI(); drawFrame();
+
+// 웹캠 자동 시작 — 페이지 로드 후 500ms 뒤 (MediaPipe 로드 대기)
+setTimeout(() => {
+  if (window.Hands && window.Camera) {
+    startCam();
+  } else {
+    // MediaPipe 아직 로드 중이면 조금 더 기다렸다가 재시도
+    const retry = setInterval(() => {
+      if (window.Hands && window.Camera) {
+        clearInterval(retry);
+        startCam();
+      }
+    }, 500);
+    // 10초 후 포기
+    setTimeout(() => clearInterval(retry), 10000);
+  }
+}, 500);
+</script>
+</body>
+</html>

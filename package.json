@@ -1,0 +1,36 @@
+{
+  "name": "pomodoro-widget",
+  "version": "1.0.0",
+  "description": "Y2K 뽀모도로 타이머 위젯",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.0.0"
+  },
+  "build": {
+    "appId": "com.pomodoro.widget",
+    "productName": "뽀모도로",
+    "asar": false,
+    "files": [
+      "index.html",
+      "main.js",
+      "preload.js",
+      "fonts/**",
+      "node_modules/@mediapipe/hands/**",
+      "node_modules/@mediapipe/camera_utils/**"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],
+      "icon": null
+    }
+  },
+  "dependencies": {
+    "@mediapipe/camera_utils": "^0.3.1675466862",
+    "@mediapipe/hands": "^0.4.1675469240"
+  }
+}

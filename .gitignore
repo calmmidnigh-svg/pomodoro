@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.claude/
+*.zip
+*.dmg
+*.blockmap
+builder-debug.yml
+.DS_Store
